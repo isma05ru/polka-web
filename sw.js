@@ -1,6 +1,6 @@
 const scope=self.registration.scope
 const cachePrefix='polka:'+scope+':'
-const nameCache=cachePrefix+'4'
+const nameCache=cachePrefix+'5'
 const root=new URL('./',scope).href
 const home=new Set([root,new URL('index.html',scope).href])
 const files=['./','./reader.css','./reader.js','./formats.js',
@@ -9,10 +9,16 @@ const ocr=new Set(['core.js','worker.min.js','tesseract.min.js','rus.traineddata
 const local=new Set(files.map(path=>new URL(path,self.location.href).href))
 self.addEventListener('install',event=>event.waitUntil((async()=>{
  const cache=await caches.open(nameCache)
- await Promise.all(files.map(async file=>{
-  const res=await fetch(file,{cache:'reload'})
+ // Bound background transfers while the first book is opening.
+ const queue=files.slice().sort((a,b)=>Number(heavy(a))-Number(heavy(b)))
+ function heavy(path){return /pdf|wasm|catalog\.json/.test(path)}
+ async function installAsset(file){
+  const res=await fetch(file,{cache:'reload',priority:'low'})
   if(!res.ok||res.redirected)throw Error('Missing local asset')
   await cache.put(file,res)
+ }
+ await Promise.all(Array.from({length:4},async()=>{
+  while(queue.length)await installAsset(queue.shift())
  }))
  await self.skipWaiting()
 })()))

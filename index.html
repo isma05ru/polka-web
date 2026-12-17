@@ -16,6 +16,11 @@
 <link rel="stylesheet" href="reader.css">
 <script defer src="reader.js"></script>
 <script defer src="app.js"></script>
+<!-- Start the lightweight text decoders together, before the first file is chosen. -->
+<link rel="modulepreload" href="formats.js">
+<link rel="modulepreload" href="engine/fflate.js">
+<link rel="modulepreload" href="engine/epubcfi.js">
+<link rel="modulepreload" href="engine/epub.js">
 </head>
 <body>
 <header><div class="wrap" id="top"></div></header>

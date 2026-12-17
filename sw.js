@@ -1,6 +1,6 @@
 const scope=self.registration.scope
 const cachePrefix='polka:'+scope+':'
-const nameCache=cachePrefix+'3'
+const nameCache=cachePrefix+'4'
 const root=new URL('./',scope).href
 const home=new Set([root,new URL('index.html',scope).href])
 const files=['./','./reader.css','./reader.js','./formats.js',
@@ -17,34 +17,33 @@ self.addEventListener('install',event=>event.waitUntil((async()=>{
  await self.skipWaiting()
 })()))
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
- for(const key of await caches.keys())if(key.startsWith(cachePrefix)&&key!==nameCache)await caches.delete(key)
+ // Keep already downloaded recognition models when upgrading the app shell.
+ const cache=await caches.open(nameCache)
+ for(const key of await caches.keys()){
+  if(!key.startsWith(cachePrefix)||key===nameCache)continue
+  const old=await caches.open(key)
+  for(const path of ocr){
+   const response=await old.match(path)
+   if(response&&!await cache.match(path))await cache.put(path,response)
+  }
+  await caches.delete(key)
+ }
  await self.clients.claim()
 })()))
 self.addEventListener('fetch',event=>{
  const req=event.request,url=new URL(req.url)
  if(req.method!=='GET'||url.origin!==self.location.origin)return
- if(ocr.has(url.href)||url.href===root+'catalog.json'){
-  event.respondWith((async()=>{
-   const cache=await caches.open(nameCache)
-   const hit=await cache.match(req)
-   if(hit)return hit
-   const response=await fetch(req)
-   if(response.ok&&!response.redirected&&!response.headers.get('content-type')?.includes('text/html')){
-    try{await cache.put(req,response.clone())}catch{}
-   }
-   return response
-  })())
-  return
- }
  const page=req.mode==='navigate'&&home.has(url.origin+url.pathname)
- if(!page&&!local.has(url.href))return
+ if(!page&&!local.has(url.href)&&!ocr.has(url.href))return
  event.respondWith((async()=>{
-  try{
-   const res=await fetch(req)
-   if(res.status<500)return res
-   return await caches.match(page?root:req,{cacheName:nameCache})||res
-  }catch{
-   return await caches.match(page?root:req,{cacheName:nameCache})||Response.error()
+  // The installed release is complete. A poor connection must not block opening a book.
+  const cache=await caches.open(nameCache)
+  const hit=await cache.match(page?root:req)
+  if(hit)return hit
+  const response=await fetch(req)
+  if(response.ok&&!response.redirected&&!response.headers.get('content-type')?.includes('text/html')){
+   try{await cache.put(req,response.clone())}catch{}
   }
+  return response
  })())
 })

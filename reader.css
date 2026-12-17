@@ -30,3 +30,19 @@
 #reader #toc button{display:flex;border-top:1px solid var(--rule);border-radius:0;width:100%;text-align:left;justify-content:start;padding:6px;overflow-wrap:anywhere}
 #reader #complete{background:var(--accent);color:var(--page);width:100%;margin-top:12px}
 @media(max-height:500px){#reader[open]{gap:3px}.r-tools{display:flex;gap:10px;justify-content:space-between}.r-tools .bar{gap:0}#reader #counter{min-width:120px}#reader #seek{display:none}}
+/* Keep controls inside the safe area, including landscape and the onscreen keyboard. */
+#reader[open]{grid-template-columns:minmax(0,1fr)}
+#reader #leave,#reader #theme{flex:none}
+#reader .r-head strong{min-width:0}
+#reader #shade{position:absolute;inset:0;background:#10251c60;z-index:1}
+#reader .r-options{width:min(calc(100% - 32px - env(safe-area-inset-left) - env(safe-area-inset-right)),450px);box-shadow:0 6px 25px #0002;overscroll-behavior:contain}
+#reader .r-options input{font-size:16px}
+#reader #complete{margin:8px 0}
+#reader #seek{height:36px}
+#reader #toc button{white-space:normal}
+#reader #canvasArea.flow{overflow:clip;overscroll-behavior-x:none}
+#reader #canvasArea.fixed{overscroll-behavior:contain}
+#reader #canvasArea.fixed[aria-busy=true]{opacity:.65}
+#reader #canvasArea.fixed img{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#reader #canvasArea.fixed:not(.zoomed){touch-action:pan-y pinch-zoom}
+@media(max-height:500px){#reader .r-tools{gap:4px}#reader .r-tools>.bar{gap:0}#reader .r-tools>.bar:last-child{flex:1;justify-content:flex-end}}

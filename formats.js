@@ -21,6 +21,7 @@ async function archive(file,kind){
  let size=0,count=0
  const entries=unzipSync(new Uint8Array(await file.arrayBuffer()),{filter:e=>{
   if(++count>12000)throw Error()
+  if(kind==='cbz'&&!/\.(png|jpe?g|gif|webp)$/i.test(e.name))return false
   if(kind==='docx'&&!['docProps/core.xml','word/document.xml'].includes(e.name))return false
   if(['fb2.zip','fbz'].includes(kind)&&!e.name.toLowerCase().endsWith('.fb2'))return false
   if(e.name.includes('__MACOSX/')||e.name.includes('..')||e.name.startsWith('/'))return false
@@ -113,21 +114,31 @@ async function pdf(file,inspect){
    const scale=Math.min(width/base.width,3800/base.height,Math.sqrt(6000000/(base.width*base.height)))
    const viewport=page.getViewport({scale}),canvas=document.createElement('canvas')
    canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height)
-   await page.render({canvasContext:canvas.getContext('2d'),viewport,intent:'print'}).promise
-   page.cleanup()
-   return canvas
+   try{
+    await page.render({canvasContext:canvas.getContext('2d'),viewport,intent:'print'}).promise
+    return canvas
+   }catch(e){canvas.width=canvas.height=0;throw e}
+   finally{page.cleanup()}
   }
   const result={total:doc.numPages,paint,destroy:()=>job.destroy()}
   if(inspect){
-   const {info}=await doc.getMetadata()
-   result.title=info.Title;result.author=info.Author
-   result.cover=await new Promise(asyncResolve=>paint(1,420).then(canvas=>canvas.toBlob(asyncResolve,'image/jpeg')).catch(()=>asyncResolve(null)))
+   // Missing document properties or a damaged thumbnail must not block other pages.
+   try{
+    const {info}=await doc.getMetadata()
+    result.title=info.Title;result.author=info.Author
+   }catch{}
+   let thumbnail
+   try{
+    thumbnail=await paint(1,420)
+    result.cover=await new Promise(resolve=>thumbnail.toBlob(resolve,'image/jpeg'))
+   }catch{}finally{if(thumbnail)thumbnail.width=thumbnail.height=0}
   }
   return result
  }catch(e){await job.destroy();throw e}
 }
 export async function decode(file,kind,inspect=false){
- if(!file?.size||file.size>80*1024*1024)throw Error('limit')
+ if(!file?.size)throw Error('empty')
+ if(file.size>80*1024*1024)throw Error('limit')
  if(kind==='pdf')return pdf(file,inspect)
  let result
  if(kind==='txt')result={blocks:lines(new Uint8Array(await file.arrayBuffer()))}

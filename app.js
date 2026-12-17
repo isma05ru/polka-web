@@ -103,7 +103,7 @@ function reloadLibrary(initial=false){
   }
  }
  tx.oncomplete=()=>{
-  if(!next||(!initial&&(saving||modal.open||next.rev<=state.rev)))return
+  if(!next||(!initial&&(saving||modal.open||Reader.active||next.rev<=state.rev)))return
   state=next
   storedPhotos=photos
   committed=copyLibrary(state)
@@ -114,11 +114,12 @@ function reloadLibrary(initial=false){
   if(initial)unavailable(message);else toast(message)
  }
 }
-function save(after){
+function save(after,files=null,quiet=false){
  if(saving)return
  saving=true
  function failed(conflict=false){
   saving=false
+  Reader.abort()
   state=copyLibrary(committed)
   modal.close()
   render()
@@ -139,6 +140,9 @@ function save(after){
    return {...b,cover:null}
   })
   for(const id of storedPhotos.keys())if(!nextPhotos.has(id))photos.delete(id)
+  const retained=new Set(books.filter(b=>b.digital).map(b=>b.id))
+  for(const old of committed.books)if(old.digital&&!retained.has(old.id))store.delete('ebook:'+old.id)
+  if(files)for(const [id,file] of files)store.put(file,'ebook:'+id)
   state.rev=committed.rev+1
   store.put({...state,books},'data')
  }
@@ -146,6 +150,7 @@ function save(after){
   saving=false
   storedPhotos=nextPhotos
   committed=copyLibrary(state)
+  if(quiet){after?.();return}
   modal.close()
   render()
   if(typeof after==='function')after()
@@ -174,12 +179,12 @@ function hero(b,reading){
  const start=Math.max(0,Math.min(reading.indexOf(b)-2,reading.length-5))
  return `<section class="hero"><button class="feature" data-action="detail" data-id="${b.id}" aria-label="${esc(b.title)}">${cover(b)}</button><div class="info"><div class="intro"><div class="kicker">${icon('book')}Сейчас читаю</div><h1>${btn('detail',b.title,'','title',b.id)}</h1><p class="subtitle ell">${esc(b.author)}</p></div>
  <div class="progress"><div class="meta">${pageText(b)}${b.total?' · '+percent(b)+'%':''}<span class="clock">${icon('clock')+duration(sum(b))}</span></div>${meter(b)}</div>
- <div class="actions">${timerButton(b)+btn('manual','Записать вручную','edit','circle light',b.id)}</div></div>
+ <div class="actions">${(b.digital&&!state.timer?btn('read','Читать','book','btn',b.id)+btn('start','Таймер для бумажной книги','clock','circle light',b.id):timerButton(b))+btn('manual','Записать вручную','edit','circle light',b.id)}</div></div>
  ${reading.length>1&&!state.timer?`<div class="more row"><div class="dots">${reading.slice(start,start+5).map(x=>btn('select',x.title,'','dot'+(x===b?' active':''),x.id)).join('')}</div></div>`:''}</section>`
 }
 function timerButton(b){const t=state.timer
  if(t?.id===b.id)return `<button class="btn" data-action="timer">${icon('clock')}<span data-watch>${watch(elapsed())}</span>${t.start?'':' · Пауза'}</button>`
- return btn('start','Начать чтение','play','btn',b.id)}
+ return btn('start',b.digital?'Таймер для бумажной книги':'Начать чтение','play',b.digital?'btn soft':'btn',b.id)}
 function shelf(){
  let arr=state.books.filter(b=>(!filter||b.status===filter)&&(b.title+' '+b.author).toLowerCase().includes(q.trim().toLowerCase()))
  $('#results').innerHTML=arr.length?`<div class="shelf ${list?'list':''}">${arr.map(b=>`<button class="book" data-id="${b.id}" data-action="detail">${cover(b,true)}<span class="caption"><b>${esc(b.title)}</b><small>${esc(b.author)}</small>${b.status===1&&b.total?meter(b):`<span class="state">${icon(['','book','mark','check'][b.status])}${labels[b.status]}</span>`}</span></button>`).join('')}</div>`:`<div class="empty">${icon('book')}<h3>${q?'Ничего не найдено':filter?'Здесь пока нет книг':'Добавьте первую книгу'}</h3>${q?btn('search','Сбросить поиск','','link'):btn('add','Добавить книгу','','btn')}</div>`
@@ -209,6 +214,7 @@ function detail(b){
  show(labels[b.status],`<div class="stack">${summary(b)}
  ${speed>0&&b.status===1&&b.total>b.page?`<p class="note">При скорости ${Math.round(speed)} стр/ч осталось примерно ${duration((b.total-b.page)*3600000/speed)}.</p>`:''}
  ${b.demo?'<p class="note">Пример книги. При первом чтении история примера обнулится.</p>':''}
+ ${b.digital?btn('read','Читать · '+b.digital.kind.toUpperCase(),'book','btn',b.id):''}
  ${timerButton(b)}<div class="pair">${btn('manual','Вручную','clock','btn soft',b.id)+btn('edit','Изменить','edit','btn soft',b.id)}</div></div>
  ${b.sessions.length?'<h3>История чтения</h3>'+b.sessions.slice().reverse().map(s=>`<div class="bar line"><span>${new Date(s.at).toLocaleDateString('ru')}</span><span>${s.pages} стр.</span><b>${duration(s.ms)}</b></div>`).join(''):''}
  ${btn('delete','Удалить книгу','','danger',b.id)}`)
@@ -218,10 +224,10 @@ function confirmAction(title,note,label,fn){
  $('#confirm').onclick=()=>{if(!saving)fn()}
 }
 function settings(){
- show('Настройки',`<div class="stack"><h3>Данные на устройстве</h3><p class="note">Книги, обложки и время сохраняются на этом устройстве без синхронизации. При очистке данных сайта они могут исчезнуть. Сохраните копию в «Файлы» → «На моём iPhone».</p>
+ show('Настройки',`<div class="stack"><h3>Данные на устройстве</h3><p class="note">Книги, обложки и время сохраняются на этом устройстве без синхронизации. Копия включает файлы книг. При очистке данных сайта библиотека может исчезнуть. Сохраните копию в «Файлы» → «На моём iPhone».</p>
  <p class="note" id="storageMode">Распознавание обложки работает на устройстве. Для поиска издания в Google Books и Open Library передаётся текст запроса с названием, автором или ISBN. Фото остаётся на устройстве.</p>
  ${state.timer?'<p class="note">Таймер войдёт в копию на паузе.</p>':''}
- ${btn('export','Сохранить копию','','btn')+btn('restore','Загрузить копию','','btn soft')}<input type="file" id="backup" accept=".json,application/json" hidden>
+ ${btn('export','Сохранить копию','','btn')+btn('restore','Загрузить копию','','btn soft')}<input type="file" id="backup" accept=".json,.polka,application/json,application/octet-stream" hidden>
  ${state.books.some(b=>b.demo)?btn('clear','Убрать примеры','','link'):''}
  <p class="note">Подсказки из 18 000 записей работают на устройстве. После выбора книги проверяем издания по ISBN. <a href="./sources.html" target="_blank" rel="noopener">Источники каталога</a></p>
  <h3>На экране «Домой»</h3><p class="note">В Safari откройте «Поделиться» и выберите «На экран Домой». Начните заполнять библиотеку прямо из установленного приложения.</p></div>`)
@@ -231,14 +237,15 @@ function settings(){
   if(yes&&mode.isConnected)mode.insertAdjacentHTML('beforebegin','<p class="note">Браузер включил постоянное хранение.</p>')
  }).catch(()=>{})
 }
-function exportBackup(){
+async function exportBackup(){
  const t=state.timer
  const backup={format:'polka-1',books:state.books,timer:t?{...t,start:0,ms:elapsed()}:null}
  try{
-  const url=URL.createObjectURL(new Blob([JSON.stringify(backup)],{type:'application/json'}))
+  const {blob,suffix}=await Reader.pack(backup)
+  const url=URL.createObjectURL(blob)
   const link=document.createElement('a')
   link.href=url
-  link.download='Polka-'+new Date().toISOString().slice(0,10)+'.json'
+  link.download='Polka-'+new Date().toISOString().slice(0,10)+suffix
   document.body.append(link)
   link.click()
   link.remove()
@@ -263,7 +270,7 @@ function parseBackup(raw){
      (o.demo===true&&!sessions(o.sessions)))throw Error()
    timer={id,start:0,ms:t.ms,original:{status:o.status,page:o.page,...(o.demo===true?{demo:true,sessions:o.sessions}:{})}}
   }
-  return {id,title:b.title,author:b.author,edition:editionData(b.edition),status:b.status,page:b.page,total:b.total,cover:b.cover,sessions:b.sessions,demo:b.demo===true}
+  return {id,digital:Reader.validate(b.digital),title:b.title,author:b.author,edition:editionData(b.edition),status:b.status,page:b.page,total:b.total,cover:b.cover,sessions:b.sessions,demo:b.demo===true}
  })
  if(raw.timer&&!timer)throw Error()
  return {books,timer}
@@ -273,7 +280,7 @@ async function restore(e){
  if(!file)return
  input.value=''
  try{
-  const next=parseBackup(JSON.parse(await file.text()))
+  const {next,files}=await Reader.unpack(file)
   if(!modal.open||!input.isConnected)return
   const note='Книг в копии — '+next.books.length+'. Текущие книги и история будут заменены.'+(next.timer?' Таймер восстановится на паузе.':'')
   confirmAction('Восстановить библиотеку?',note,'Восстановить',()=>{
@@ -281,9 +288,9 @@ async function restore(e){
    Object.assign(state,next)
    selected=state.lastBook=''
    resetShelf()
-   save('Библиотека восстановлена')
+   save('Библиотека восстановлена',files)
   })
- }catch{if(input.isConnected)error('Выберите корректный файл резервной копии Полки в формате JSON.')}
+ }catch{if(input.isConnected)error('Выберите корректный файл резервной копии Полки (.json или .polka).')}
 }
 function resetShelf(){filter=0;q='';searchOpen=false;tab='lib'}
 async function compress(file){
@@ -294,9 +301,11 @@ async function compress(file){
 }
 const numberField=(name,label,value,needed=false)=>`<label>${label}<input type="number" inputmode="numeric" name="${name}" value="${value}" min="0" max="999999" step="1" ${needed?'required':''}></label>`
 function editor(b){
- let pic=b?.cover||'',photoTask=0,searchTask=0
+ let pic=b?.cover||'',photoTask=0,searchTask=0,digital=b?.digital,attachment
  let edition=editionData(b?.edition),coverURL='',submitting=false
  show(b?'Изменить книгу':'Новая книга',`<form id="edit">
+ <div class="filebox"><button class="btn soft" type="button" id="attach">${icon('book')}${digital?'Заменить файл книги':b?'Прикрепить файл книги':'Открыть файл книги'}</button>
+ <input type="file" id="ebook" hidden><span class="note" id="fileStatus" role="status">${digital?esc(digital.name):'EPUB, FB2, FB2.ZIP, PDF, TXT, DOCX, CBZ'}</span></div>
  <div class="row"><div id="preview"></div><div class="stack">${btn('camera','Снять обложку','camera','btn soft')+btn('photo','Выбрать фото','photo','btn soft')}</div></div>
  <input id="camera" type="file" accept="image/*" capture="environment" hidden><input type="file" accept="image/*" id="photo" hidden>
  <p id="scanHint" class="note">${b?'Новое фото заменит обложку.':'Снимите обложку целиком. Текст читается на устройстве. В каталоги отправляется только запрос по книге.'}</p>
@@ -352,6 +361,33 @@ function editor(b){
    stop.onclick=cancel
    scan.append(stop)
   }
+ }
+ const fileInput=f.querySelector('#ebook'),fileStatus=f.querySelector('#fileStatus')
+ f.querySelector('#attach').onclick=()=>fileInput.click()
+ fileInput.onchange=async()=>{
+  const file=fileInput.files[0]
+  if(!file)return
+  fileInput.value=''
+  cancel();photoTask++;error('')
+  f.inert=true;ok.disabled=true;fileStatus.textContent='Открываем книгу…'
+  try{
+   const info=await Reader.inspect(file)
+   const bytes=await file.arrayBuffer()
+   if(!active())return
+   digital={kind:info.kind,name:file.name,auto:!+fields.total.value&&!info.total}
+   attachment=bytes
+   if(!titleField.value.trim())titleField.value=info.title
+   if(!authorField.value.trim())authorField.value=info.author
+   if(!+fields.total.value&&info.total)fields.total.value=info.total
+   if(!pic&&info.cover){pic=info.cover;preview()}
+   fileStatus.textContent=file.name+(!+fields.total.value?' · Страницы посчитаем при открытии.':'')
+   if(!b)ok.textContent='Добавить и читать'
+  }catch(e){
+   if(active()){
+    fileStatus.textContent=digital?.name||'EPUB, FB2, FB2.ZIP, PDF, TXT, DOCX, CBZ'
+    error(Reader.problem(e))
+   }
+  }finally{if(active()){f.inert=false;ok.disabled=false}}
  }
  function manualEdit(e){
   if(e.target!==fields.total){
@@ -539,13 +575,18 @@ function editor(b){
   if(!active())return
  }
  const entry={id:b?.id||uid(),title,author:data.author.trim(),edition,cover:pic,page,total,status,sessions:b&&!b.demo?b.sessions:[]}
+ if(digital){
+  const keep=!attachment&&page===b.page&&total===b.total
+  entry.digital={kind:digital.kind,name:digital.name,auto:!total||!!(digital.auto&&b&&b.total===total),position:keep?digital.position:null}
+ }
  if(b){
   state.books[state.books.indexOf(b)]=entry
   if(state.timer?.id===b.id&&state.timer.original?.demo)state.timer.original={status:1,page}
  }
  else{state.books=state.books.filter(x=>!x.demo);state.books.unshift(entry)}
  if(status===1)selected=state.lastBook=entry.id
- resetShelf();save(missedCover?'Книга сохранена. Обложку можно добавить вручную.':b?'Изменения сохранены':'Книга добавлена')
+ const feedback=missedCover?'Книга сохранена. Обложку можно добавить вручную.':b?'Изменения сохранены':'Книга добавлена'
+ resetShelf();save(attachment&&!b&&status===1&&!state.timer?()=>Reader.open(entry):feedback,attachment?new Map([[entry.id,attachment]]):null)
  }
 }
 function timer(){
@@ -580,6 +621,7 @@ function session(b,fromTimer){
  if(b.demo){b.demo=false;b.sessions=[]}
  persistLocally()
  b.sessions.push({ms:length,at:Date.now(),pages:Math.max(0,p-previous)})
+ if(b.digital&&b.page!==p)b.digital={...b.digital,position:null}
  b.page=p;b.status=data.done||b.total&&p===b.total?3:1
  if(fromTimer)state.timer=null
  selected=state.lastBook=b.id;save('Сеанс сохранён')
@@ -606,6 +648,9 @@ document.addEventListener('click',e=>{
  case 'export':exportBackup();break
  case 'restore':if(t)return error('Сначала остановите таймер.');$('#backup').click();break
  case 'manual':if(t?.id===id)return timer();session(b,false);break
+ case 'read':
+ if(t){timer();error('Завершите таймер перед открытием файла.');return}
+ Reader.open(b);break
  case 'start':
  if(t){timer();error('Сначала завершите текущий сеанс.');return}
  persistLocally()
@@ -621,7 +666,7 @@ document.addEventListener('click',e=>{
 })
 setInterval(()=>{if(state?.timer)document.querySelectorAll('[data-watch]').forEach(n=>n.textContent=watch(elapsed()))},400)
 function refresh(){
- if(db&&state&&!saving&&!document.hidden&&!modal.open)reloadLibrary()
+ if(db&&state&&!saving&&!document.hidden&&!modal.open&&!Reader.active)reloadLibrary()
 }
 document.addEventListener('visibilitychange',refresh)
 window.addEventListener('pageshow',refresh)

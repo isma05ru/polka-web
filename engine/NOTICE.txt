@@ -1,0 +1,15 @@
+Полка • Работа с файлами книг
+
+Foliate.js (MIT), John Factotum
+https://github.com/johnfactotum/foliate-js/tree/78914aef4466eb960965702401634c2cb348e9b1
+epub.js, epubcfi.js, fb2.js. Изменения в Полке ограничивают источники
+изображений FB2 и разбирают главы EPUB как XML. См. LICENSE-foliate.txt.
+
+fflate 0.8.2 (MIT), Arjun Barrett
+https://github.com/101arrowz/fflate
+См. LICENSE-fflate.txt.
+
+PDF.js 5.6.205 (Apache-2.0), Mozilla и авторы PDF.js
+https://github.com/mozilla/pdf.js
+Сборка pdfjs-dist/legacy. Расширение файлов модулей изменено на .js.
+См. LICENSE-pdfjs.txt и лицензии в каталоге wasm.

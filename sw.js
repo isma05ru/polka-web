@@ -1,9 +1,10 @@
 const scope=self.registration.scope
 const cachePrefix='polka:'+scope+':'
-const nameCache=cachePrefix+'2'
+const nameCache=cachePrefix+'3'
 const root=new URL('./',scope).href
 const home=new Set([root,new URL('index.html',scope).href])
-const files=['./','./index.html','./style.css','./app.js','./catalog.js','./catalog.json','./recognition.js','./icon.png','./sources.html','./app.webmanifest',...['lake','eye','pride','dune','master','flowers','forest'].map(k=>'./'+k+'.jpg')]
+const files=['./','./reader.css','./reader.js','./formats.js',
+ ...['epub.js','epubcfi.js','fb2.js','fflate.js','pdf.js','pdf.worker.js','wasm/openjpeg.wasm','wasm/jbig2.wasm','wasm/qcms_bg.wasm','wasm/openjpeg_nowasm_fallback.js'].map(x=>'./engine/'+x),'./index.html','./style.css','./app.js','./catalog.js','./catalog.json','./recognition.js','./icon.png','./sources.html','./app.webmanifest',...['lake','eye','pride','dune','master','flowers','forest'].map(k=>'./'+k+'.jpg')]
 const ocr=new Set(['core.js','worker.min.js','tesseract.min.js','rus.traineddata.gz','eng.traineddata.gz'].map(file=>new URL('./ocr/'+file,self.location.href).href))
 const local=new Set(files.map(path=>new URL(path,self.location.href).href))
 self.addEventListener('install',event=>event.waitUntil((async()=>{
